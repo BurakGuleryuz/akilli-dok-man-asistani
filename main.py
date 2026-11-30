@@ -4,6 +4,7 @@ from fastapi import FastAPI,UploadFile,File,HTTPException #düzenli hata fırlat
 from schemas import SoruIstegi, DokumanKayit
 from pdf_islemleri import pdf_metin_cikar, metni_parcala
 from vektor_islemleri import parcalari_vektore_kaydet, benzer_parcalari_bul
+from llm_islemleri import cevap_uret
 
 app=FastAPI(title="Akıllı Doküman Asistanı API")
 
@@ -24,7 +25,11 @@ def soru_sor(istek: SoruIstegi):
     # Gelen veri Pydantic süzgecinden geçtiyse buraya ulaşır
     cevap_tipi="Detaylı analiz" if istek.detayli_cevap  else "Kısa Özet"
     eslesen_parcalar = benzer_parcalari_bul(istek.soru, adet=3)
+    # LLM ile cevap üret
+    yapay_zeka_cevabı = cevap_uret(istek.soru, eslesen_parcalar)
+    bağlam_parçaları=eslesen_parcalar
     return{
+            "yapay_zeka_cevabı": yapay_zeka_cevabı,
             "Durum":"Başarılı",
             "hedef_doküman": istek.dokuman_id,
             "soru": istek.soru,

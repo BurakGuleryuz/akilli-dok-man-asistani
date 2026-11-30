@@ -1,0 +1,5 @@
+[33mf4a573c[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m)[m Hafta 6: Gemini LLM entegrasyonu ile uc uca calisan tam RAG mimarisi
+[33m4eb2c8c[m[33m ([m[1;31morigin/main[m[33m)[m Hafta 5 ek: Dokuman silindiginde ChromaDB vektorlerinin senkronize temizlenmesi
+[33mffe9512[m Hafta 5 tamamlandi: ChromaDB vektor veritabani ve anlamsal arama
+[33m4099441[m Hafta 4 tamamlandi: PDF metin cikarma ve parcalama (chunking) modulu
+[33ma67406c[m Hafta 3 tamamlandi: PDF dosya yukleme sistemi ve format kontrolu
