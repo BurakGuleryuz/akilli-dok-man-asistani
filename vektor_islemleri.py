@@ -31,3 +31,6 @@ def benzer_parcalari_bul(soru: str, adet: int = 3) -> list[dict]:
             })
             
     return bulunanlar
+def dokuman_vektorlerini_sil(dosya_adi: str):
+    koleksiyon.delete (where={"kaynak_dosya": dosya_adi})
+    

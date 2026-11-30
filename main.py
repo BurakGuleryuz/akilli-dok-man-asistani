@@ -87,7 +87,9 @@ def dokuman_sil(dosya_adi: str):
     
     # 2. Dosyayı diskten kalıcı olarak sil
     os.remove(dosya_yolu)
-    
+    import vektor_islemleri
+    # 3. Vektör veritabanından ilgili doküman parçalarını sil
+    vektor_islemleri.dokuman_vektorlerini_sil(dosya_adi)
     return {
         "durum": "Dosya başarıyla silindi",
         "silinen_dosya": dosya_adi
@@ -99,4 +101,4 @@ def dokuman_sil(dosya_adi: str):
 
 
 
-    
+
