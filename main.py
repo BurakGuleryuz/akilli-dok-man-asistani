@@ -3,6 +3,8 @@ import shutil #dosyayı diske kopyalamak
 from fastapi import FastAPI,UploadFile,File,HTTPException #düzenli hata fırlatmak için
 from schemas import SoruIstegi, DokumanKayit
 from pdf_islemleri import pdf_metin_cikar, metni_parcala
+from vektor_islemleri import parcalari_vektore_kaydet, benzer_parcalari_bul
+
 app=FastAPI(title="Akıllı Doküman Asistanı API")
 
 @app.get("/")
@@ -21,13 +23,15 @@ def hakkinda():
 def soru_sor(istek: SoruIstegi):
     # Gelen veri Pydantic süzgecinden geçtiyse buraya ulaşır
     cevap_tipi="Detaylı analiz" if istek.detayli_cevap  else "Kısa Özet"
+    eslesen_parcalar = benzer_parcalari_bul(istek.soru, adet=3)
     return{
             "Durum":"Başarılı",
             "hedef_doküman": istek.dokuman_id,
             "soru": istek.soru,
-            "mod":cevap_tipi
-
-          }
+            "mod":cevap_tipi,
+            "sorulan_soru":istek.soru,
+            "bulunan_alakali_bolumler": eslesen_parcalar
+            }
 @app.post("/dokuman-ekle")
 def dokuman_ekle(istek: DokumanKayit):
     
@@ -57,6 +61,8 @@ def dokuman_yukle(dosya: UploadFile = File(...)):
     # 3. YENİ: PDF'ten metni çıkar ve parçalara (chunk) böl
     cikarilan_metin= pdf_metin_cikar(kayit_yolu)
     parcalar= metni_parcala(cikarilan_metin,parca_boyutu=500,cakisma=50)
+    # YENİ: Parçaları vektör veritabanına kaydet
+    parcalari_vektore_kaydet(dosya.filename, parcalar)
     return{
            "Durum":"Dosya başarıyla yüklendi",
            "dosya_adı": dosya.filename,
@@ -93,3 +99,4 @@ def dokuman_sil(dosya_adi: str):
 
 
 
+    
