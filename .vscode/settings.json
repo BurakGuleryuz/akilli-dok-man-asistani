@@ -1,5 +1,6 @@
 {
     "python.analysis.extraPaths": [
         "./chroma_veritabani"
-    ]
+    ],
+    "python.terminal.useEnvFile": true
 }

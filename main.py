@@ -1,109 +1,127 @@
-import os #klasör yollarını birleştirmek
-import shutil #dosyayı diske kopyalamak
-from fastapi import FastAPI,UploadFile,File,HTTPException #düzenli hata fırlatmak için
-from schemas import SoruIstegi, DokumanKayit
-from pdf_islemleri import pdf_metin_cikar, metni_parcala
-from vektor_islemleri import parcalari_vektore_kaydet, benzer_parcalari_bul
-from llm_islemleri import cevap_uret
+import os
+import shutil
+from fastapi import FastAPI, UploadFile, File, HTTPException
+from schemas import SoruIstegi, RiskAnaliziIstegi
+from pdf_islemleri import pdf_oku_ve_parcala
+from vektor_islemleri import (
+    parcalari_vektor_db_kaydet,
+    benzer_parcalari_ara,
+    dokuman_parcalarini_getir,
+    dokuman_sil_vektor_db,
+    yuklu_dokumanlari_listele
+)
+from llm_islemleri import cevap_uret, risk_analizi_uret
 
-app=FastAPI(title="Akıllı Doküman Asistanı API")
+app = FastAPI(
+    title="Akıllı Doküman Asistanı API",
+    description="RAG tabanlı kaynak atıflı doküman soru-cevap ve yapılandırılmış risk analizi servisi.",
+    version="1.5.0"
+)
 
-@app.get("/")
+YUKLEME_KLASORU = "yuklenen_dokumanlar"
+os.makedirs(YUKLEME_KLASORU, exist_ok=True)
+
+
+@app.get("/", tags=["Sistem"])
 def ana_sayfa():
-    return {"mesaj":"Sistem Aktif! başarıyla tammalandı."}
+    return {"mesaj": "Akıllı Doküman Asistanı aktif. Dokümantasyon için /docs adresine gidin."}
 
-@app.get("/saglik-kontrolu")
-def health_check():
-    return {"durum":"OK","version":"1.0.0"}
- 
-@app.get("/hakkinda")
-def hakkinda():   
-    return {"mesaj":"Bu bir akıllı doküman asistanıdır.","yazar":"Burak Güleryüz"}
 
-@app.post("/soru-sor")
-def soru_sor(istek: SoruIstegi):
-    # Gelen veri Pydantic süzgecinden geçtiyse buraya ulaşır
-    cevap_tipi="Detaylı analiz" if istek.detayli_cevap  else "Kısa Özet"
-    eslesen_parcalar = benzer_parcalari_bul(istek.soru, adet=3)
-    # LLM ile cevap üret
-    yapay_zeka_cevabı = cevap_uret(istek.soru, eslesen_parcalar)
-    bağlam_parçaları=eslesen_parcalar
-    return{
-            "yapay_zeka_cevabı": yapay_zeka_cevabı,
-            "Durum":"Başarılı",
-            "hedef_doküman": istek.dokuman_id,
-            "soru": istek.soru,
-            "mod":cevap_tipi,
-            "sorulan_soru":istek.soru,
-            "bulunan_alakali_bolumler": eslesen_parcalar
-            }
-@app.post("/dokuman-ekle")
-def dokuman_ekle(istek: DokumanKayit):
-    
-    return{
-        "Durum":"Başarılı",
-        "doküman başlığı": istek.baslik,
-        "sayfa sayısı": istek.sayfa_sayisi
-    }
-KLASOR_YOLU = "yuklenen_dokumanlar"
-@app.post("/dokuman-yukle", status_code=201)
-def dokuman_yukle(dosya: UploadFile = File(...)):
-    # Klasör yoksa oluştur    
-# 1. Güvenlik Kontrolü: Dosya uzantısı .pdf mi?
-    if not dosya.filename.lower().endswith(".pdf"):
-        raise HTTPException(
-            status_code=400,
-            detail="Sadece PDF dosyaları yüklenebilir."
-        )
-    # 2. Klasör yoksa oluştur (Garanti adım)
-    os.makedirs(KLASOR_YOLU, exist_ok=True)
-    # 2. Dosyanın kaydedileceği tam yolu oluştur (örn: yuklenen_dokumanlar/sozlesme.pdf)
-    kayit_yolu=os.path.join(KLASOR_YOLU, dosya.filename)
-
-    # 3. Gelen dosyayı diskteki klasöre kaydet
-    with open(kayit_yolu,"wb" ) as hedef_dosya:
-        shutil.copyfileobj(dosya.file,hedef_dosya)
-    # 3. YENİ: PDF'ten metni çıkar ve parçalara (chunk) böl
-    cikarilan_metin= pdf_metin_cikar(kayit_yolu)
-    parcalar= metni_parcala(cikarilan_metin,parca_boyutu=500,cakisma=50)
-    # YENİ: Parçaları vektör veritabanına kaydet
-    parcalari_vektore_kaydet(dosya.filename, parcalar)
-    return{
-           "Durum":"Dosya başarıyla yüklendi",
-           "dosya_adı": dosya.filename,
-           "icerik_tipi": dosya.content_type,
-           "kayit_yeri": kayit_yolu,
-           "toplam_karakter_sayisi": len(cikarilan_metin),
-           "olusturulan_parca_sayisi": len(parcalar),
-           "ilk_parca_onizleme": parcalar[0] if parcalar else "Parça yok"   
-    }
-
-@app.delete("/dokuman-sil/{dosya_adi}")
-
-def dokuman_sil(dosya_adi: str):
-    dosya_yolu = os.path.join(KLASOR_YOLU, dosya_adi)
-    
-    # 1. Dosya gerçekten klasörde var mı kontrol et
-    if not os.path.exists(dosya_yolu):
-        raise HTTPException(
-            status_code=404, 
-            detail="Silinmek istenen dosya bulunamadı!"
-        )
-    
-    # 2. Dosyayı diskten kalıcı olarak sil
-    os.remove(dosya_yolu)
-    import vektor_islemleri
-    # 3. Vektör veritabanından ilgili doküman parçalarını sil
-    vektor_islemleri.dokuman_vektorlerini_sil(dosya_adi)
+@app.get("/dokumanlar", tags=["Doküman Yönetimi"])
+def dokumanlari_listele():
+    dokumanlar = yuklu_dokumanlari_listele()
     return {
-        "durum": "Dosya başarıyla silindi",
-        "silinen_dosya": dosya_adi
+        "durum": "Başarılı",
+        "toplam_dokuman": len(dokumanlar),
+        "dokumanlar": dokumanlar
     }
 
 
+@app.post("/dokuman-yukle", tags=["Doküman Yönetimi"])
+async def dokuman_yukle(dosya: UploadFile = File(...)):
+    if not dosya.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Yalnızca PDF dosyaları desteklenmektedir.")
+
+    kayit_yolu = os.path.join(YUKLEME_KLASORU, dosya.filename)
+    with open(kayit_yolu, "wb") as hedef:
+        shutil.copyfileobj(dosya.file, hedef)
+
+    try:
+        parcalar = pdf_oku_ve_parcala(kayit_yolu, dosya.filename)
+        kaydedilen_sayi = parcalari_vektor_db_kaydet(parcalar)
+        return {
+            "durum": "Başarılı",
+            "dosya_adi": dosya.filename,
+            "toplam_parca": kaydedilen_sayi,
+            "mesaj": "Doküman başarıyla işlendi ve vektör veritabanına indekslendi."
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"PDF işleme hatası: {str(e)}")
 
 
+@app.delete("/dokuman-sil/{dokuman_id}", tags=["Doküman Yönetimi"])
+def dokuman_sil(dokuman_id: str):
+    silinen_parca = dokuman_sil_vektor_db(dokuman_id)
+    dosya_yolu = os.path.join(YUKLEME_KLASORU, dokuman_id)
+    fiziksel_silindi = False
+
+    if os.path.exists(dosya_yolu):
+        os.remove(dosya_yolu)
+        fiziksel_silindi = True
+
+    if silinen_parca == 0 and not fiziksel_silindi:
+        raise HTTPException(status_code=404, detail=f"'{dokuman_id}' adlı doküman bulunamadı.")
+
+    return {
+        "durum": "Başarılı",
+        "silinen_dokuman": dokuman_id,
+        "silinen_vektor_parcasi": silinen_parca,
+        "fiziksel_dosya_silindi": fiziksel_silindi
+    }
 
 
+@app.post("/soru-sor", tags=["Soru-Cevap (RAG)"])
+def soru_sor(istek: SoruIstegi):
+    bulunan_parcalar = benzer_parcalari_ara(
+        soru=istek.soru,
+        dokuman_id=istek.dokuman_id
+    )
+
+    try:
+        yanit = cevap_uret(
+            soru=istek.soru,
+            baglam_parcalari=bulunan_parcalar,
+            detayli_cevap=istek.detayli_cevap
+        )
+        return {
+            "durum": "Başarılı",
+            "hedef_dokuman": istek.dokuman_id or "Tüm dokümanlar",
+            "mod": "Detaylı analiz" if istek.detayli_cevap else "Özet",
+            "sorulan_soru": istek.soru,
+            "yapay_zeka_cevabı": yanit,
+            "bulunan_alakali_bolumler": bulunan_parcalar
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.post("/risk-analizi", tags=["Analiz ve Raporlama"])
+def dokuman_risk_analizi(istek: RiskAnaliziIstegi):
+    parcalar = dokuman_parcalarini_getir(istek.dokuman_id)
+    if not parcalar:
+        raise HTTPException(
+            status_code=404,
+            detail=f"'{istek.dokuman_id}' adlı doküman sistemde bulunamadı. Lütfen önce PDF yükleyin."
+        )
+
+    try:
+        rapor = risk_analizi_uret(parcalar, istek.odak_alani)
+        return {
+            "durum": "Başarılı",
+            "analiz_edilen_dokuman": istek.dokuman_id,
+            "incelenen_parca_sayisi": len(parcalar),
+            "odak_alani": istek.odak_alani,
+            "risk_raporu": rapor
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
