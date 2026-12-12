@@ -42,12 +42,15 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Geliştirme aşamasında tüm portlara izin verir (Canlıda domain ile kısıtlanır)
+    allow_origins=[
+        "http://localhost:5173",
+        "https://akilli-dok-man-asistani.vercel.app",
+        "*" # İstersen tüm adreslere açmak için sadece "*" da bırakabilirsin
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
 YUKLEME_KLASORU = "yuklenen_dokumanlar"
 os.makedirs(YUKLEME_KLASORU, exist_ok=True)
 
