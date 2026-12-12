@@ -5,8 +5,8 @@ chroma_istemci = chromadb.PersistentClient(path="./chroma_veritabani")
 koleksiyon = chroma_istemci.get_or_create_collection(name="akilli_dokumanlar")
 
 
-def parcalari_vektor_db_kaydet(parcalar: list[dict]) -> int:
-    """Parçalanmış metinleri metadata (kaynak, sayfa, parça no) ile ChromaDB'ye kaydeder."""
+def parcalari_vektor_db_kaydet(parcalar: list[dict], kullanici_id: int) -> int:
+    """Parçalanmış metinleri metadata (kullanici_id, kaynak, sayfa, parca_no) ile ChromaDB'ye kaydeder."""
     if not parcalar:
         return 0
 
@@ -15,10 +15,11 @@ def parcalari_vektor_db_kaydet(parcalar: list[dict]) -> int:
     metadatas = []
 
     for p in parcalar:
-        benzersiz_id = f"{p['kaynak']}_s{p['sayfa']}_p{p['parca_no']}"
+        benzersiz_id = f"u{kullanici_id}_{p['kaynak']}_s{p['sayfa']}_p{p['parca_no']}"
         ids.append(benzersiz_id)
         documents.append(p["metin"])
         metadatas.append({
+            "kullanici_id": kullanici_id,
             "kaynak": p["kaynak"],
             "sayfa": p["sayfa"],
             "parca_no": p["parca_no"]
@@ -32,9 +33,23 @@ def parcalari_vektor_db_kaydet(parcalar: list[dict]) -> int:
     return len(ids)
 
 
-def benzer_parcalari_ara(soru: str, dokuman_id: str | None = None, sonuc_sayisi: int = 5, max_mesafe: float = 1.35) -> list[dict]:
-    """Soruya anlamsal olarak en yakın doküman parçalarını benzerlik eşiğiyle filtreleyerek döndürür."""
-    filtre = {"kaynak": dokuman_id} if dokuman_id else None
+def benzer_parcalari_ara(
+    soru: str,
+    kullanici_id: int,
+    dokuman_id: str | None = None,
+    sonuc_sayisi: int = 5,
+    max_mesafe: float = 1.35
+) -> list[dict]:
+    """Yalnızca ilgili kullanıcıya ait doküman parçaları içinde anlamsal arama yapar."""
+    if dokuman_id:
+        filtre = {
+            "$and": [
+                {"kullanici_id": kullanici_id},
+                {"kaynak": dokuman_id}
+            ]
+        }
+    else:
+        filtre = {"kullanici_id": kullanici_id}
 
     sonuclar = koleksiyon.query(
         query_texts=[soru],
@@ -64,10 +79,15 @@ def benzer_parcalari_ara(soru: str, dokuman_id: str | None = None, sonuc_sayisi:
     return bulunanlar
 
 
-def dokuman_parcalarini_getir(dokuman_id: str) -> list[dict]:
-    """Belirtilen dokümana ait tüm parçaları sayfa ve parça sırasına göre ChromaDB'den çeker."""
+def dokuman_parcalarini_getir(dokuman_id: str, kullanici_id: int) -> list[dict]:
+    """Belirtilen kullanıcıya ait dokümanın tüm parçalarını sayfa ve parça sırasına göre çeker."""
     sonuclar = koleksiyon.get(
-        where={"kaynak": dokuman_id},
+        where={
+            "$and": [
+                {"kullanici_id": kullanici_id},
+                {"kaynak": dokuman_id}
+            ]
+        },
         include=["documents", "metadatas"]
     )
 
@@ -87,9 +107,16 @@ def dokuman_parcalarini_getir(dokuman_id: str) -> list[dict]:
     return parcalar
 
 
-def dokuman_sil_vektor_db(dokuman_id: str) -> int:
-    """Belirtilen dokümana ait tüm vektör kayıtlarını ChromaDB'den siler ve silinen parça sayısını döndürür."""
-    mevcut = koleksiyon.get(where={"kaynak": dokuman_id})
+def dokuman_sil_vektor_db(dokuman_id: str, kullanici_id: int) -> int:
+    """Belirtilen kullanıcıya ait dokümanın vektör kayıtlarını ChromaDB'den siler."""
+    mevcut = koleksiyon.get(
+        where={
+            "$and": [
+                {"kullanici_id": kullanici_id},
+                {"kaynak": dokuman_id}
+            ]
+        }
+    )
     silinecek_idler = mevcut.get("ids", []) if mevcut else []
 
     if not silinecek_idler:
@@ -99,9 +126,12 @@ def dokuman_sil_vektor_db(dokuman_id: str) -> int:
     return len(silinecek_idler)
 
 
-def yuklu_dokumanlari_listele() -> list[dict]:
-    """ChromaDB'de indekslenmiş tüm benzersiz dokümanları ve parça sayılarını döndürür."""
-    tum_kayitlar = koleksiyon.get(include=["metadatas"])
+def yuklu_dokumanlari_listele(kullanici_id: int) -> list[dict]:
+    """Yalnızca ilgili kullanıcıya ait indekslenmiş benzersiz dokümanları ve parça sayılarını döndürür."""
+    tum_kayitlar = koleksiyon.get(
+        where={"kullanici_id": kullanici_id},
+        include=["metadatas"]
+    )
     if not tum_kayitlar or not tum_kayitlar.get("metadatas"):
         return []
 
