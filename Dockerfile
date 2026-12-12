@@ -17,6 +17,5 @@ COPY . .
 # Kalıcı veri klasörlerini hazırla
 RUN mkdir -p yuklenen_dokumanlar chroma_veritabani
 
-EXPOSE 8001
-
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8001"]
+EXPOSE 10000
+CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-10000}"]
