@@ -3,3 +3,6 @@ venv/
 __pycache__/
 chroma_db/
 *.db
+chroma_veritabani/
+yuklenen_dokumanlar/
+*.db
